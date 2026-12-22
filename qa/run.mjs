@@ -108,6 +108,11 @@ const OKSRC = /^https:\/\/www\.nta\.go\.jp\/taxes\/shiraberu\/taxanswer\/(shotok
     const old = G.hardTags("2026-12-23").join() + ";" + G.hardTags("2026-11-18").join();
     check("上級は2026-12-24から前の日の上級と同じ種類を出さない・12/23までの日の上級は元のまま", same.length === 0 && old === "tn_edge|2026-12-23:h0,tn_sho|2026-12-23:h1,tn_vs|2026-12-23:h2;tk_low|2026-11-18:h0,tn_edge2|2026-11-18:h1,tn_sho|2026-11-18:h2", `${same.length}日・${old}`);
   }
+  { // 「ちょうど」「ぎりぎり」の2種類は、2026-12-24 以降（と日付のない種）は勤続の年数を変えて30回で5通り以上。12/23 までの日は元のまま（2026-12-22 磨く回）
+    const ks = (k) => new Set(Array.from({ length: 30 }, (_, s) => G.keyOf(G.make(`${k}|fun${s}`)))).size;
+    const past = G.make("none_edge|2026-12-23:h0"), past2 = G.make("tn_edge|2026-12-01:d4"), fut = G.make("none_edge|2026-12-24:h0");
+    check("ちょうど・ぎりぎりの種類は30回で5通り以上（2026-12-24から）・過去の日は元のまま・答えが正しい", ks("none_edge") >= 5 && ks("tn_edge") >= 5 && past.q.includes("勤続20年") && past.q.includes("ちょうど800万円") && past2.q.includes("勤続5年で辞めた会社員Uさんが退職金500万円") && fut.ans === "0円（かからない）", `${ks("none_edge")}・${ks("tn_edge")}・${past.q}・${fut.ans}`);
+  }
 }
 
 // ---- 2. ファイルの中身 ----

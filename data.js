@@ -106,10 +106,11 @@
   function pickN(R, a, n) { return shuffle(R, a).slice(0, n); }
   // part:pickN:end
 
-  function maker(id, sent, yaku, sho, ylo, yhi, mlo, mhi, lo, hi, step) {
+  function maker(id, sent, yaku, sho, ylo, yhi, mlo, mhi, lo, hi, step, incOf) {
     return (R) => {
-      const y = ri(R, ylo, yhi), m = ri(R, mlo, mhi), inc = lo + ri(R, 0, Math.floor((hi - lo) / step)) * step;
-      const A = yearsOf(y, m), k = koujoOf(A, sho), type = typeOf(A, yaku), ans = taxableOf(type, inc, k), grp = ans === 0 ? "none" : type;
+      const y = ri(R, ylo, yhi), m = ri(R, mlo, mhi);
+      const A = yearsOf(y, m), k = koujoOf(A, sho), inc = incOf ? incOf(k) : lo + ri(R, 0, Math.floor((hi - lo) / step)) * step; // incOf：退職金を控除額から決める（ちょうど同じ・ちょうど300万円を超える）
+      const type = typeOf(A, yaku), ans = taxableOf(type, inc, k), grp = ans === 0 ? "none" : type;
       const sentence = sent.replace("＃", span(y, m)).replace("＄", man(inc));
       // 選び肢：端数を切り上げ忘れた・1/2 のし忘れ（またはしすぎ）・短期の300万円を見ない・20年超を40万円で出した・障害者の100万円を足し忘れた・80万円を見ない額から3つ
       const cand = new Set();
@@ -130,6 +131,13 @@
       return { type: "act", q: `${sentence}　課税退職所得金額は？`, opts, ans: label(ans), rev: false, full, amt: inc, y, m, A, yaku: !!yaku, sho: !!sho, koujo: k, taxable: ans, grp, v: `${y}.${m}/${inc}` };
     };
   }
+  // 2026-12-24 以降の日（と日付のない種）は、ちょうど・ぎりぎりの2種類を、勤続の年数を変えて出す（前は1通りだけで、30回作っても同じ問題だった）。それより前の日は変えない。
+  const WIDE_FROM = "2026-12-24";
+  const WIDE = {
+    none_edge: maker("none_edge", D.find((d) => d[0] === "none_edge")[3], 0, 0, 3, 38, 0, 0, 0, 0, 1, (k) => k),
+    tn_edge: maker("tn_edge", D.find((d) => d[0] === "tn_edge")[3], 0, 0, 1, 5, 0, 0, 0, 0, 1, (k) => k + 300 * MAN),
+  };
+  const isWide = (tag) => { const d = (String(tag).split("|")[1] || "").slice(0, 10); return !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= WIDE_FROM; };
   const KINDS = D.map(([id, lv, grp, sent, yaku, sho, ylo, yhi, mlo, mhi, lo, hi, step, look]) => ({ id, lv, grp, col: "a", sent, yaku, sho, ylo, yhi, mlo, mhi, lo, hi, step, look, src: ["a", "b"], name: GROUPS[grp].name + "：" + sent.replace(/＃/, "○年").replace(/＄/, "○円").slice(0, 22) + "…", key: KEY[grp], why: GRP_WHY[grp], make: maker(id, sent, yaku, sho, ylo, yhi, mlo, mhi, lo, hi, step) }));
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
   const kindsOf = (lv) => KINDS.filter((k) => k.lv === lv).map((k) => k.id);
@@ -146,7 +154,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const p = (WIDE[kind] && isWide(tag) ? WIDE[kind] : k.make)(rng(seedOf(tag)), k.lv);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.col], src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
